@@ -1,0 +1,83 @@
+/* ============================================================
+   تنسيقات الطباعة — فاتورة حرارية ٨٠ مم + ملصقات باركود
+   تُستخدم من نافذة الطباعة (src/js/print/*.js) ومن الطباعة المباشرة
+   ============================================================ */
+
+@page { size: 80mm auto; margin: 3mm; }
+
+body { margin: 0; }
+
+/* ---------- الفاتورة ---------- */
+.receipt {
+  width: 74mm;
+  margin: 0 auto;
+  font-family: "Cairo", "Tahoma", Arial, sans-serif;
+  font-size: 11px;
+  color: #000;
+  direction: rtl;
+  line-height: 1.5;
+}
+.receipt__head { text-align: center; padding-bottom: 6px; border-bottom: 1px dashed #000; }
+.receipt__store { font-size: 15px; font-weight: 800; }
+.receipt__sub { font-size: 10px; }
+.receipt__meta { display: flex; justify-content: space-between; font-size: 10px; padding: 5px 0; }
+.receipt__table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.receipt__table th { border-bottom: 1px dashed #000; padding: 3px 2px; text-align: start; font-size: 10px; }
+.receipt__table td { padding: 3px 2px; vertical-align: top; }
+.receipt__table .c { text-align: center; }
+.receipt__table .e { text-align: end; }
+.receipt__totals { border-top: 1px dashed #000; margin-top: 4px; padding-top: 4px; }
+.receipt__line { display: flex; justify-content: space-between; font-size: 11px; }
+.receipt__line--total { font-size: 14px; font-weight: 800; margin-top: 3px; }
+.receipt__barcode { text-align: center; margin-top: 6px; }
+.receipt__barcode svg { width: 52mm; height: 12mm; }
+.receipt__foot { text-align: center; font-size: 10px; margin-top: 6px; border-top: 1px dashed #000; padding-top: 5px; }
+.receipt__brand {
+  text-align: center;
+  font-size: 9.5px;
+  line-height: 1.55;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed #000;
+  color: #000;
+}
+
+/* ---------- ملصقات الباركود ---------- */
+.labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3mm;
+  padding: 4mm;
+  direction: rtl;
+}
+.label {
+  border: 1px dashed #bbb;
+  border-radius: 2mm;
+  padding: 2mm;
+  text-align: center;
+  font-family: "Cairo", "Tahoma", Arial, sans-serif;
+  color: #000;
+  height: 30mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  break-inside: avoid;
+}
+.label__name { font-size: 8.5px; font-weight: 700; line-height: 1.25; height: 22px; overflow: hidden; }
+.label__price { font-size: 14px; font-weight: 800; }
+.label__price small { font-size: 8px; font-weight: 600; }
+.label__barcode svg { width: 100%; height: 10mm; }
+.label__code { font-size: 7.5px; letter-spacing: .5px; }
+
+@media print {
+  .no-print { display: none !important; }
+}
+
+/* ---------- منطقة الطباعة ---------- */
+#print-area { display: none; }
+
+@media print {
+  body > *:not(#print-area) { display: none !important; }
+  #print-area { display: block !important; }
+  .no-print { display: none !important; }
+}
