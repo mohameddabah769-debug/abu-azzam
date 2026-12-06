@@ -16,6 +16,7 @@ export const MOVEMENT_TYPES = {
   sale: 'بيع',
   stocktake: 'جرد',
   damaged: 'تالف',
+  return: 'مرتجع',
 };
 
 function fail(message) {
@@ -199,8 +200,9 @@ export function createSale(input) {
     const subtotal = round(lines.reduce((sum, l) => sum + l.qty * l.price - l.discount, 0));
     const discount = Math.min(Math.max(0, toNumber(input.discount)), subtotal);
     const total = round(subtotal - discount);
-    const method = PAYMENT_METHODS[input.paymentMethod] ? input.paymentMethod : 'cash';
-    const paid = method === 'cash' ? Math.max(total, toNumber(input.paid) || total) : total;
+    const credit = input.paymentMethod === 'credit';
+    const method = credit ? 'credit' : PAYMENT_METHODS[input.paymentMethod] ? input.paymentMethod : 'cash';
+    const paid = credit ? 0 : method === 'cash' ? Math.max(total, toNumber(input.paid) || total) : total;
     const datetime = input.datetime || new Date().toISOString();
 
     const sale = {
@@ -214,7 +216,8 @@ export function createSale(input) {
       paymentMethod: method,
       paid: round(paid),
       change: round(paid - total),
-      status: 'paid',
+      status: credit ? 'credit' : 'paid',
+      customerId: credit ? String(input.customerId || '') : '',
       cashier: String(input.cashier || '').trim(),
       note: String(input.note || '').trim(),
     };
@@ -471,4 +474,137 @@ export function importBackupJson(text) {
 export function resetToSeed() {
   replaceState(buildSeedState());
   return true;
+}
+
+
+/* ==================== المرتجعات ==================== */
+
+/** كمية اللي اترجع قبل كده لكل صنف في فاتورة معينة. */
+export function returnedQty(state, saleId) {
+  const map = new Map();
+  for (const doc of state.returns || []) {
+    if (doc.saleId !== saleId) continue;
+    for (const line of doc.lines) {
+      map.set(line.productId, round((map.get(line.productId) || 0) + line.qty));
+    }
+  }
+  return map;
+}
+
+/**
+ * مرتجع: صنف أو أكتر من فاتورة (أو مرتجع بدون فاتورة).
+ * كل سطر بيتحدد وقت الإرجاع: يرجع للمخزون أو تالف.
+ */
+export function createReturn(input) {
+  return commit((state) => {
+    const sale = input.saleId ? state.sales.find((item) => item.id === input.saleId) : null;
+    const datetime = input.datetime || new Date().toISOString();
+    const lines = [];
+
+    for (const raw of input.lines || []) {
+      const qty = toNumber(raw.qty);
+      if (!(qty > 0)) continue;
+      const product = state.products.find((item) => item.id === raw.productId);
+      const saleLine = sale ? sale.lines.find((line) => line.productId === raw.productId) : null;
+      lines.push({
+        productId: raw.productId,
+        name: saleLine ? saleLine.name : product ? product.name : 'صنف',
+        qty: round(qty),
+        price: saleLine ? saleLine.price : product ? product.price : 0,
+        cost: saleLine ? saleLine.cost : product ? product.cost : 0,
+        restock: raw.restock !== false,
+      });
+    }
+
+    if (!lines.length) throw new Error('اختار صنف واحد على الأقل بكمية');
+
+    const total = round(lines.reduce((sum, line) => sum + line.qty * line.price, 0));
+    const refund = input.refundMethod === 'none' ? 'none' : 'cash';
+    const doc = {
+      id: uid('ret'),
+      number: nextSequence(state.settings, 'returnSeq', 'RET'),
+      datetime,
+      saleId: sale ? sale.id : '',
+      saleNumber: sale ? sale.number : '',
+      lines,
+      total,
+      refundMethod: refund,
+      note: String(input.note || '').trim(),
+    };
+    state.returns.push(doc);
+
+    for (const line of lines) {
+      if (!line.restock) continue;
+      state.stockMovements.push({
+        id: uid('mov'),
+        datetime,
+        productId: line.productId,
+        type: 'return',
+        qty: line.qty,
+        unitCost: line.cost,
+        refType: 'return',
+        refId: doc.id,
+        note: doc.number,
+      });
+    }
+    return doc;
+  }, { type: 'return:create' });
+}
+
+export function deleteReturn(id) {
+  return commit((state) => {
+    const index = state.returns.findIndex((doc) => doc.id === id);
+    if (index < 0) return null;
+    const [doc] = state.returns.splice(index, 1);
+    state.stockMovements = state.stockMovements.filter((movement) => !(movement.refType === 'return' && movement.refId === doc.id));
+    return doc;
+  }, { type: 'return:delete' });
+}
+
+
+/* ==================== العملاء والآجل ==================== */
+
+export function addCustomer(input) {
+  return commit((state) => {
+    const name = String(input.name || '').trim();
+    if (!name) throw new Error('اكتب اسم العميل');
+    const limitValue = input.limit === '' || input.limit === null || input.limit === undefined ? null : toNumber(input.limit);
+    const customer = {
+      id: uid('cus'),
+      name,
+      phone: String(input.phone || '').trim(),
+      limit: limitValue && limitValue > 0 ? round(limitValue) : null,
+      note: String(input.note || '').trim(),
+      createdAt: new Date().toISOString(),
+    };
+    state.customers.push(customer);
+    return customer;
+  }, { type: 'customer:create' });
+}
+
+export function updateCustomer(id, patch) {
+  return commit((state) => {
+    const customer = state.customers.find((item) => item.id === id);
+    if (!customer) return null;
+    Object.assign(customer, patch);
+    if (customer.limit !== null) customer.limit = round(toNumber(customer.limit));
+    return customer;
+  }, { type: 'customer:update' });
+}
+
+export function addCustomerPayment({ customerId, amount, method = 'cash', note = '', datetime }) {
+  return commit((state) => {
+    const value = toNumber(amount);
+    if (!(value > 0)) throw new Error('اكتب مبلغ صحيح');
+    const payment = {
+      id: uid('pay'),
+      customerId,
+      amount: round(value),
+      method,
+      note: String(note || '').trim(),
+      datetime: datetime || new Date().toISOString(),
+    };
+    state.customerPayments.push(payment);
+    return payment;
+  }, { type: 'customer:payment' });
 }

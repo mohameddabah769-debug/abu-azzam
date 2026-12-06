@@ -6,6 +6,9 @@ import { money, fmtDateTime, todayKey } from '../core/format.js';
 import { stockValue, rangeStats } from '../core/calc.js';
 import { h, card, toast, attempt, field, pageHeader, confirmDialog, downloadFile, statCard } from '../ui/components.js';
 import { iconElement } from '../ui/icons.js';
+import { usersModal } from '../ui/users.js';
+import { accountModal } from '../ui/account.js';
+import { getCloudStatus, isOwner } from '../core/cloud.js';
 
 export function settingsPage(container) {
   const state = getState();
@@ -145,6 +148,26 @@ export function settingsPage(container) {
         ],
       }),
     ),
+    card({
+      title: 'المستخدمون والمزامنة',
+      body: [
+        (() => {
+          const cloud = getCloudStatus();
+          const line = !cloud.configured
+            ? 'الشغل محلي على الجهاز. لو عايز المالك يتابع من موبايله والكاشير يشتغل من جهاز تاني، اضبط السحابة من زر الحساب فوق.'
+            : cloud.session
+              ? `متصل${cloud.profile && cloud.profile.name ? ' — ' + cloud.profile.name : ''}${cloud.profile && cloud.profile.role ? ' (' + (cloud.profile.role === 'owner' ? 'مالك' : 'كاشير') + ')' : ''}`
+              : 'السحابة مظبوطة بس مش مسجّل دخول.';
+          return h('p', { class: 'small muted', text: line });
+        })(),
+        h(
+          'div',
+          { class: 'toolbar mt-12' },
+          isOwner() ? h('button', { class: 'btn btn--primary', type: 'button', onclick: () => usersModal() }, iconElement('users'), 'إدارة المستخدمين') : null,
+          h('button', { class: 'btn', type: 'button', onclick: () => accountModal() }, iconElement('refresh'), 'الحساب والمزامنة'),
+        ),
+      ],
+    }),
     card({
       title: 'إعادة ضبط بيانات المصنع',
       body: [

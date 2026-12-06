@@ -1,6 +1,6 @@
 /* تشغيل التطبيق: القائمة، الراوتر، الوضع الليلي/النهاري، وتحديث الصفحات. */
 
-import { getState, subscribe } from './core/store.js';
+import { getState, subscribe, setLocalChangeHandler } from './core/store.js';
 import { updateSettings } from './core/actions.js';
 import { lowStockItems } from './core/calc.js';
 import { fmtDate } from './core/format.js';
@@ -9,22 +9,30 @@ import { iconElement } from './ui/icons.js';
 
 import { dashboardPage } from './pages/dashboard.js';
 import { posPage } from './pages/pos.js';
+import { returnsPage } from './pages/returns.js';
+import { customersPage } from './pages/customers.js';
 import { productsPage } from './pages/products.js';
 import { purchasesPage } from './pages/purchases.js';
 import { suppliersPage } from './pages/suppliers.js';
 import { expensesPage } from './pages/expenses.js';
 import { reportsPage } from './pages/reports.js';
 import { settingsPage } from './pages/settings.js';
+import { initCloud, startAutoSync, trackLocalChange, subscribeCloud, isOwner, getCloudStatus, currentSession } from './core/cloud.js';
+import { isCloudConfigured } from './config.js';
+import { renderGate } from './ui/gate.js';
+import { syncPill, refreshSyncPill, accountModal } from './ui/account.js';
 
 export const ROUTES = [
-  { id: 'dashboard', title: 'لوحة التحكم', icon: 'dashboard', render: dashboardPage, group: 'المتابعة' },
+  { id: 'dashboard', title: 'لوحة التحكم', icon: 'dashboard', render: dashboardPage, group: 'المتابعة', ownerOnly: true },
   { id: 'pos', title: 'الكاشير', icon: 'cart', render: posPage, group: 'البيع' },
-  { id: 'products', title: 'المنتجات والمخزون', icon: 'box', render: productsPage, group: 'المخزون' },
-  { id: 'purchases', title: 'المشتريات', icon: 'truck', render: purchasesPage, group: 'المخزون' },
-  { id: 'suppliers', title: 'الموردين', icon: 'users', render: suppliersPage, group: 'المخزون' },
-  { id: 'expenses', title: 'المصروفات والخزينة', icon: 'wallet', render: expensesPage, group: 'المالية' },
-  { id: 'reports', title: 'التقارير', icon: 'chart', render: reportsPage, group: 'المالية' },
-  { id: 'settings', title: 'الإعدادات', icon: 'settings', render: settingsPage, group: 'النظام' },
+  { id: 'returns', title: 'المرتجعات', icon: 'refresh', render: returnsPage, group: 'البيع', ownerOnly: true },
+  { id: 'products', title: 'المنتجات والمخزون', icon: 'box', render: productsPage, group: 'المخزون', ownerOnly: true },
+  { id: 'purchases', title: 'المشتريات', icon: 'truck', render: purchasesPage, group: 'المخزون', ownerOnly: true },
+  { id: 'suppliers', title: 'الموردين', icon: 'users', render: suppliersPage, group: 'المخزون', ownerOnly: true },
+  { id: 'customers', title: 'العملاء والآجل', icon: 'users', render: customersPage, group: 'المالية', ownerOnly: true },
+  { id: 'expenses', title: 'المصروفات والخزينة', icon: 'wallet', render: expensesPage, group: 'المالية', ownerOnly: true },
+  { id: 'reports', title: 'التقارير', icon: 'chart', render: reportsPage, group: 'المالية', ownerOnly: true },
+  { id: 'settings', title: 'الإعدادات', icon: 'settings', render: settingsPage, group: 'النظام', ownerOnly: true },
 ];
 
 const view = document.getElementById('view');
@@ -34,9 +42,14 @@ const topbar = document.getElementById('topbar');
 let currentId = 'dashboard';
 let renderQueued = false;
 
+function visibleRoutes() {
+  const owner = isOwner();
+  return ROUTES.filter((route) => owner || !route.ownerOnly);
+}
+
 function routeIdFromHash() {
   const id = location.hash.replace(/^#\/?/, '');
-  return ROUTES.some((route) => route.id === id) ? id : 'dashboard';
+  return visibleRoutes().some((route) => route.id === id) ? id : 'dashboard';
 }
 
 export function navigate(id) {
@@ -63,7 +76,7 @@ function renderSidebar() {
 
   const nav = h('nav', { class: 'nav' });
   let lastGroup = null;
-  for (const route of ROUTES) {
+  for (const route of visibleRoutes()) {
     if (route.group !== lastGroup) {
       nav.append(h('div', { class: 'nav__label', text: route.group }));
       lastGroup = route.group;
@@ -80,11 +93,19 @@ function renderSidebar() {
     nav.append(link);
   }
   sidebar.append(nav);
+  const cloud = getCloudStatus();
+  const footerText = !cloud.configured
+    ? 'البيانات محفوظة على الجهاز'
+    : cloud.session
+      ? cloud.profile && cloud.profile.role === 'cashier'
+        ? 'متصل كمحاسب'
+        : 'متزامن مع السحابة'
+      : 'السحابة مش متصلة';
   sidebar.append(
     h(
       'div',
       { class: 'sidebar__foot' },
-      h('div', { text: 'البيانات محفوظة على الجهاز' }),
+      h('div', { text: footerText }),
       h('div', { text: 'نسخة ' + (state.meta.version || 1) }),
     ),
   );
@@ -92,7 +113,7 @@ function renderSidebar() {
 
 function renderTopbar() {
   const state = getState();
-  const route = ROUTES.find((r) => r.id === currentId);
+  const route = visibleRoutes().find((r) => r.id === currentId) || visibleRoutes()[0];
   const isDark = state.settings.theme === 'dark';
   topbar.innerHTML = '';
   topbar.append(
@@ -102,6 +123,8 @@ function renderTopbar() {
       'div',
       { class: 'topbar__actions' },
       h('button', { class: 'btn btn--primary', onclick: () => navigate('pos') }, iconElement('plus'), 'بيع جديد'),
+      syncPill(),
+      h('button', { class: 'btn btn--icon', title: 'الحساب والمزامنة', 'aria-label': 'الحساب والمزامنة', onclick: () => accountModal() }, iconElement('users')),
       h(
         'button',
         {
@@ -121,7 +144,8 @@ function renderTopbar() {
 }
 
 function renderPage() {
-  const route = ROUTES.find((r) => r.id === currentId) || ROUTES[0];
+  const allowed = visibleRoutes();
+  const route = allowed.find((r) => r.id === currentId) || allowed[0];
   view.innerHTML = '';
   document.title = `${route.title} — ${getState().settings.storeName}`;
   try {
@@ -163,8 +187,35 @@ subscribe((state, meta) => {
 });
 
 applyTheme();
-currentId = routeIdFromHash();
-renderPage();
+
+function boot() {
+  currentId = routeIdFromHash();
+  renderPage();
+}
+
+// القفل: مفيش شاشة من النظام بتظهر قبل تسجيل الدخول
+if (!currentSession()) {
+  renderGate({ onDone: () => location.reload() });
+} else {
+  boot();
+}
+
+// المزامنة: أي تغيير محلي يتسجل في طابور الرفع، والواجهة تتحدث مع حالة السحابة
+setLocalChangeHandler(trackLocalChange);
+let lastRole = null;
+subscribeCloud(() => {
+  refreshSyncPill();
+  const role = getCloudStatus().profile ? getCloudStatus().profile.role : null;
+  if (role !== lastRole) {
+    lastRole = role;
+    renderPage();
+  } else {
+    renderSidebar();
+  }
+});
+initCloud()
+  .then(() => startAutoSync({ intervalMs: 20000 }))
+  .catch((error) => console.warn('sync init failed', error));
 
 // تركيز حقل الباركود لو الصفحة الحالية هي الكاشير بعد أي إعادة رسم
 window.addEventListener('focus', () => {

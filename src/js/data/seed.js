@@ -277,6 +277,9 @@ export function buildSeedState() {
     supplierPayments,
     purchases,
     sales,
+    returns: [],
+    customers: [],
+    customerPayments: [],
     expenses,
     stockMovements,
   };

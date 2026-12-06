@@ -30,15 +30,15 @@ export function dashboardPage(container, ctx) {
       { class: 'grid grid--stats' },
       statCard({
         label: 'مبيعات اليوم',
-        value: money(todayStats.revenue, currency),
-        hint: `${todayStats.invoiceCount} فاتورة — ${todayStats.itemsSold} قطعة`,
+        value: money(todayStats.netRevenue, currency),
+        hint: `${todayStats.invoiceCount} فاتورة — ${todayStats.itemsSold} قطعة${todayStats.returnsTotal ? ` — مرتجعات ${money(todayStats.returnsTotal, currency)}` : ''}`,
         icon: 'money',
         tone: 'primary',
       }),
       statCard({
         label: 'صافي ربح اليوم',
         value: money(todayStats.netProfit, currency),
-        hint: `ربح إجمالي ${money(todayStats.grossProfit, currency)} − مصروفات ${money(todayStats.expenses, currency)}`,
+        hint: `ربح إجمالي ${money(todayStats.grossProfit, currency)}${todayStats.returnsTotal ? ` − مرتجعات ${money(todayStats.returnsTotal, currency)}` : ''} − مصروفات ${money(todayStats.expenses, currency)}`,
         icon: 'chart',
         tone: todayStats.netProfit < 0 ? 'danger' : 'accent',
       }),

@@ -393,3 +393,43 @@ kbd {
   .form-grid .span-2 { grid-column: span 1; }
   .topbar { padding: 10px 12px; }
 }
+
+/* ---------- مؤشر المزامنة ---------- */
+.dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; background: var(--muted); }
+.dot--ok { background: var(--ok); }
+.dot--warn { background: var(--warn); }
+.dot--danger { background: var(--danger); }
+.dot--info { background: var(--accent); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+#sync-pill { gap: 6px; }
+
+/* ---------- شاشة القفل ---------- */
+.gate {
+  position: fixed; inset: 0; z-index: 40;
+  display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(circle at 30% 20%, #0f7b6c 0%, #0b5a50 45%, #07352f 100%);
+}
+.gate__card {
+  width: min(420px, 100%); background: var(--surface); border-radius: 20px;
+  padding: 26px 24px 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.gate__brand { display: flex; align-items: center; gap: 10px; }
+.gate__brand .brand__mark { width: 40px; height: 40px; font-size: 20px; }
+.gate__title { font-size: 20px; font-weight: 800; margin-top: 6px; }
+.gate__sub { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.gate__form { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.gate__submit { width: 100%; justify-content: center; padding: 11px; font-size: 14.5px; }
+.gate__error { background: var(--danger-soft); color: var(--danger); border-radius: 10px; padding: 9px 12px; font-size: 12.5px; line-height: 1.6; }
+.gate__status { margin-top: 4px; }
+.gate__note { font-size: 11.5px; color: var(--muted); line-height: 1.7; text-align: center; }
+.gate .btn--ghost { justify-content: center; }
+
+/* ---------- سطور قابلة للفتح في كشف الحساب ---------- */
+.link-btn {
+  background: none; border: 0; padding: 0; cursor: pointer; text-align: start;
+  color: var(--accent); font: inherit; font-weight: 700; display: flex; flex-direction: column; gap: 2px;
+}
+.link-btn:hover { text-decoration: underline; }
+.link-btn__hint { font-size: 11px; font-weight: 500; color: var(--muted); }
+.invoice-head { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }

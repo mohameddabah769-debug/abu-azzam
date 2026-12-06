@@ -8,7 +8,7 @@ export const APP_VERSION = 1;
 
 export const COLLECTIONS = [
   'categories', 'products', 'suppliers', 'supplierPayments',
-  'purchases', 'sales', 'expenses', 'stockMovements',
+  'purchases', 'sales', 'returns', 'customers', 'customerPayments', 'expenses', 'stockMovements',
 ];
 
 export function defaultSettings() {
@@ -23,6 +23,7 @@ export function defaultSettings() {
     autoPrint: true,
     invoiceSeq: 0,
     purchaseSeq: 0,
+    returnSeq: 0,
   };
 }
 
@@ -39,13 +40,14 @@ export function emptyState() {
 export function normalizeState(candidate) {
   if (!candidate || typeof candidate !== 'object') return null;
   for (const key of COLLECTIONS) {
-    if (!Array.isArray(candidate[key])) return null;
+    if (!Array.isArray(candidate[key])) candidate[key] = [];
   }
   candidate.settings = { ...defaultSettings(), ...(candidate.settings || {}) };
   candidate.meta = { version: APP_VERSION, createdAt: new Date().toISOString(), ...(candidate.meta || {}) };
   candidate.settings.expiryAlertDays = Number(candidate.settings.expiryAlertDays) || 30;
   candidate.settings.invoiceSeq = Number(candidate.settings.invoiceSeq) || 0;
   candidate.settings.purchaseSeq = Number(candidate.settings.purchaseSeq) || 0;
+  candidate.settings.returnSeq = Number(candidate.settings.returnSeq) || 0;
   return candidate;
 }
 

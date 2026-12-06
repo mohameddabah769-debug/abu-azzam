@@ -71,8 +71,33 @@ export function expiryItems(state) {
 
 /* ---------------- المبيعات والأرباح ---------------- */
 
+export function customerCredit(state, customerId) {
+  return round(
+    state.sales
+      .filter((sale) => sale.customerId === customerId && sale.status === 'credit')
+      .reduce((sum, sale) => sum + (sale.total || 0), 0),
+  );
+}
+
+export function customerPaid(state, customerId) {
+  return round(
+    (state.customerPayments || [])
+      .filter((payment) => payment.customerId === customerId)
+      .reduce((sum, payment) => sum + (payment.amount || 0), 0),
+  );
+}
+
+/** الرصيد اللي على العميل: الآجل ناقص اللي دفع. */
+export function customerBalance(state, customerId) {
+  return round(customerCredit(state, customerId) - customerPaid(state, customerId));
+}
+
+export function totalReceivables(state) {
+  return round((state.customers || []).reduce((sum, customer) => sum + Math.max(0, customerBalance(state, customer.id)), 0));
+}
+
 export function paidSales(state) {
-  return state.sales.filter((sale) => sale.status === 'paid');
+  return state.sales.filter((sale) => sale.status === 'paid' || sale.status === 'credit');
 }
 
 export function heldSales(state) {
@@ -96,6 +121,14 @@ export function saleRevenue(sale) {
   return round(sale.total || 0);
 }
 
+export function returnsBetween(state, fromKey, toKey) {
+  return (state.returns || []).filter((doc) => inRange(doc.datetime, fromKey, toKey));
+}
+
+export function returnCogs(doc) {
+  return round((doc.lines || []).filter((line) => line.restock).reduce((sum, line) => sum + line.qty * (line.cost || 0), 0));
+}
+
 export function rangeStats(state, fromKey, toKey) {
   const sales = salesBetween(state, fromKey, toKey);
   const revenue = round(sales.reduce((sum, sale) => sum + saleRevenue(sale), 0));
@@ -109,14 +142,23 @@ export function rangeStats(state, fromKey, toKey) {
     sales.reduce((sum, sale) => sum + sale.lines.reduce((qty, line) => qty + line.qty, 0), 0),
   );
   const grossProfit = round(revenue - cogs);
+  const returns = returnsBetween(state, fromKey, toKey);
+  const returnsTotal = round(returns.reduce((sum, doc) => sum + (doc.total || 0), 0));
+  const returnsCogs = round(returns.reduce((sum, doc) => sum + returnCogs(doc), 0));
+  const netRevenue = round(revenue - returnsTotal);
   return {
     sales,
     invoiceCount: sales.length,
     revenue,
+    returns,
+    returnsCount: returns.length,
+    returnsTotal,
+    returnsCogs,
+    netRevenue,
     cogs,
     grossProfit,
     expenses,
-    netProfit: round(grossProfit - expenses),
+    netProfit: round(grossProfit - returnsTotal + returnsCogs - expenses),
     itemsSold,
     avgInvoice: sales.length ? round(revenue / sales.length) : 0,
   };
@@ -142,7 +184,7 @@ export function salesByDay(state, days = 7) {
 }
 
 export function paymentBreakdown(state, fromKey, toKey) {
-  const totals = { cash: 0, visa: 0, wallet: 0 };
+  const totals = { cash: 0, visa: 0, wallet: 0, credit: 0 };
   for (const sale of salesBetween(state, fromKey, toKey)) {
     const method = sale.paymentMethod in totals ? sale.paymentMethod : 'cash';
     totals[method] = round(totals[method] + saleRevenue(sale));

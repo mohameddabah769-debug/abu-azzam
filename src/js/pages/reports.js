@@ -49,10 +49,11 @@ export function reportsPage(container) {
     h(
       'div',
       { class: 'grid grid--stats' },
-      statCard({ label: 'المبيعات', value: money(stats.revenue, currency), icon: 'money', tone: 'primary' }),
+      statCard({ label: 'صافي المبيعات', value: money(stats.netRevenue, currency), hint: stats.returnsTotal ? `بعد مرتجعات ${money(stats.returnsTotal, currency)}` : 'مفيش مرتجعات', icon: 'money', tone: 'primary' }),
       statCard({ label: 'تكلفة البضاعة', value: money(stats.cogs, currency), icon: 'box' }),
       statCard({ label: 'الربح الإجمالي', value: money(stats.grossProfit, currency), icon: 'chart', tone: 'accent' }),
       statCard({ label: 'المصروفات', value: money(stats.expenses, currency), icon: 'wallet', tone: 'warn' }),
+      statCard({ label: 'المرتجعات', value: money(stats.returnsTotal, currency), hint: `${stats.returnsCount} مرتجع`, icon: 'refresh' }),
       statCard({ label: 'صافي الربح', value: money(stats.netProfit, currency), hint: `متوسط الفاتورة ${money(stats.avgInvoice, currency)}`, icon: 'check', tone: stats.netProfit < 0 ? 'danger' : 'accent' }),
     ),
     h(

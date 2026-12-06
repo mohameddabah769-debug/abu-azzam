@@ -2,7 +2,7 @@
 
 import { getState } from '../core/store.js';
 import { createSale, holdSale, deleteHeldSale, PAYMENT_METHODS } from '../core/actions.js';
-import { qtyMap, heldSales, categoryName, round } from '../core/calc.js';
+import { qtyMap, heldSales, categoryName, round, customerBalance } from '../core/calc.js';
 import { money, toNumber, fmtTime } from '../core/format.js';
 import { h, card, badge, modal, toast, attempt, emptyState, field, isModalOpen } from '../ui/components.js';
 import { iconElement } from '../ui/icons.js';
@@ -253,6 +253,7 @@ export function posPage(container, ctx) {
         h('button', { class: 'pay-btn', type: 'button', onclick: () => openPayment('cash') }, iconElement('money'), 'كاش'),
         h('button', { class: 'pay-btn', type: 'button', onclick: () => openPayment('visa') }, iconElement('card'), 'فيزا'),
         h('button', { class: 'pay-btn', type: 'button', onclick: () => openPayment('wallet') }, iconElement('phone'), 'محفظة'),
+        h('button', { class: 'pay-btn', type: 'button', onclick: () => openCredit() }, iconElement('users'), 'آجل'),
       ),
       h(
         'div',
@@ -269,13 +270,14 @@ export function posPage(container, ctx) {
     }
   }
 
-  function finish(method, paid) {
+  function finish(method, paid, customerId = '') {
     const sale = attempt(() =>
       createSale({
         lines: cart.lines.map((line) => ({ productId: line.productId, qty: line.qty })),
         discount: cart.discount,
         paymentMethod: method,
         paid,
+        customerId,
       }),
     );
     if (!sale) return;
@@ -283,6 +285,41 @@ export function posPage(container, ctx) {
     cart.discount = 0;
     toast(`فاتورة ${sale.number} — ${money(sale.total, currency)}`);
     if (getState().settings.autoPrint) printReceipt(sale, getState());
+  }
+
+  function openCredit() {
+    if (!cart.lines.length) {
+      toast('السلة فاضية', 'error');
+      return;
+    }
+    const { total } = computeTotals();
+    const customers = (getState().customers || []).slice();
+    if (!customers.length) {
+      toast('مفيش عملاء — ضيف العميل من صفحة العملاء الأول', 'error');
+      return;
+    }
+    const select = h('select', { class: 'select' }, ...customers.map((customer) => h('option', { value: customer.id, text: `${customer.name}${customer.phone ? ' — ' + customer.phone : ''}` })));
+    const warning = h('div', { class: 'small muted mt-12' });
+    const refreshWarning = () => {
+      const customer = customers.find((item) => item.id === select.value);
+      if (!customer) return;
+      const balance = customerBalance(getState(), customer.id);
+      const next = balance + total;
+      warning.textContent =
+        customer.limit !== null && next > customer.limit
+          ? `تنبيه: الرصيد هيبقى ${money(next, currency)} وهو أكتر من حد الائتمان (${money(customer.limit, currency)}).`
+          : `الرصيد بعد الفاتورة: ${money(next, currency)}${customer.limit === null ? ' — بدون حد' : ` من ${money(customer.limit, currency)}`}`;
+    };
+    select.addEventListener('change', refreshWarning);
+    refreshWarning();
+    const dialog = modal({
+      title: 'بيع آجل',
+      body: [h('div', { class: 'small muted', text: 'المطلوب' }), h('div', { class: 'stat__value', text: money(total, currency) }), field('العميل', select), warning],
+      footer: [
+        h('button', { class: 'btn btn--primary', type: 'button', onclick: () => { dialog.close(); finish('credit', 0, select.value); } }, 'تأكيد الآجل'),
+        h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, 'إلغاء'),
+      ],
+    });
   }
 
   function openPayment(method) {
