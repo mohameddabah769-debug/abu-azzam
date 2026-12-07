@@ -6,7 +6,7 @@ import { uid } from './ids.js';
 import { qtyMap, round, supplierTotals } from './calc.js';
 import { toNumber } from './format.js';
 import { buildSeedState } from '../data/seed.js';
-import { normalizeState } from './state.js';
+import { normalizeState, emptyState } from './state.js';
 
 export const PAYMENT_METHODS = { cash: 'كاش', visa: 'فيزا', wallet: 'محفظة إلكترونية' };
 export const EXPENSE_TYPES = ['كهرباء', 'إيجار', 'رواتب', 'نثريات', 'أكياس تغليف', 'صيانة', 'نقل', 'أخرى'];
@@ -469,6 +469,15 @@ export function importBackupJson(text) {
   if (!normalized) fail('الملف ناقص بيانات — تأكد إنه نسخة احتياطية من النظام');
   replaceState(normalized);
   return true;
+}
+
+/** بداية نضيفة: بيانات فاضية تمامًا بدون أي فواتير أو أصناف تجريبية. */
+export function startClean(settingsPatch = {}) {
+  const next = emptyState();
+  next.settings = { ...next.settings, ...settingsPatch };
+  next.meta.startedClean = true;
+  replaceState(next);
+  return next;
 }
 
 export function resetToSeed() {

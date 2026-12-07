@@ -433,3 +433,32 @@ kbd {
 .link-btn:hover { text-decoration: underline; }
 .link-btn__hint { font-size: 11px; font-weight: 500; color: var(--muted); }
 .invoice-head { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+
+/* ---------- اختيار بداية المحل ---------- */
+.start-option {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-bottom: 10px;
+  border: 1px solid var(--border); border-radius: 12px; cursor: pointer;
+}
+.start-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft, rgba(15,123,108,.06)); }
+.start-option input { margin-top: 3px; }
+.start-option__title { font-weight: 800; font-size: 13.5px; margin-bottom: 2px; }
+
+/* ---------- فريق العمل وكود المحل ---------- */
+.perm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.perm-item {
+  display: flex; gap: 8px; align-items: flex-start; padding: 9px 11px;
+  border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
+}
+.perm-item:has(input:checked) { border-color: var(--accent); background: var(--accent-soft, rgba(15,123,108,.06)); }
+.perm-item input { margin-top: 3px; }
+.perm-item__label { display: block; font-weight: 700; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.store-code { margin-top: 10px; }
+.store-code__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; font-weight: 800;
+  letter-spacing: 1px; margin-top: 4px; padding: 8px 12px; border-radius: 10px;
+  background: var(--surface-2); border: 1px dashed var(--border); display: inline-block;
+}
+.gate__tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.mb-8 { margin-bottom: 8px; }

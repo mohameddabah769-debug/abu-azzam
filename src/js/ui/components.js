@@ -74,7 +74,7 @@ export function modal({ title, body, footer = null, wide = false, dismissible = 
       { class: 'modal__head' },
       h('h3', { text: title }),
       h('div', { class: 'spacer' }),
-      h('button', { class: 'btn btn--ghost btn--icon', onclick: close, 'aria-label': 'إغلاق', type: 'button' }, iconElement('x')),
+      dismissible ? h('button', { class: 'btn btn--ghost btn--icon', onclick: close, 'aria-label': 'إغلاق', type: 'button' }, iconElement('x')) : null,
     ),
     h('div', { class: 'modal__body' }, body),
     footer ? h('div', { class: 'modal__foot' }, footer) : null,

@@ -17,21 +17,23 @@ import { suppliersPage } from './pages/suppliers.js';
 import { expensesPage } from './pages/expenses.js';
 import { reportsPage } from './pages/reports.js';
 import { settingsPage } from './pages/settings.js';
-import { initCloud, startAutoSync, trackLocalChange, subscribeCloud, isOwner, getCloudStatus, currentSession } from './core/cloud.js';
+import { staffPage } from './pages/staff.js';
+import { initCloud, startAutoSync, trackLocalChange, subscribeCloud, isOwner, hasPermission, getCloudStatus, currentSession } from './core/cloud.js';
 import { isCloudConfigured } from './config.js';
 import { renderGate } from './ui/gate.js';
 import { syncPill, refreshSyncPill, accountModal } from './ui/account.js';
 
 export const ROUTES = [
-  { id: 'dashboard', title: 'لوحة التحكم', icon: 'dashboard', render: dashboardPage, group: 'المتابعة', ownerOnly: true },
-  { id: 'pos', title: 'الكاشير', icon: 'cart', render: posPage, group: 'البيع' },
-  { id: 'returns', title: 'المرتجعات', icon: 'refresh', render: returnsPage, group: 'البيع', ownerOnly: true },
-  { id: 'products', title: 'المنتجات والمخزون', icon: 'box', render: productsPage, group: 'المخزون', ownerOnly: true },
-  { id: 'purchases', title: 'المشتريات', icon: 'truck', render: purchasesPage, group: 'المخزون', ownerOnly: true },
-  { id: 'suppliers', title: 'الموردين', icon: 'users', render: suppliersPage, group: 'المخزون', ownerOnly: true },
-  { id: 'customers', title: 'العملاء والآجل', icon: 'users', render: customersPage, group: 'المالية', ownerOnly: true },
-  { id: 'expenses', title: 'المصروفات والخزينة', icon: 'wallet', render: expensesPage, group: 'المالية', ownerOnly: true },
-  { id: 'reports', title: 'التقارير', icon: 'chart', render: reportsPage, group: 'المالية', ownerOnly: true },
+  { id: 'dashboard', title: 'لوحة التحكم', icon: 'dashboard', render: dashboardPage, group: 'المتابعة', ownerOnly: true, permission: 'reports' },
+  { id: 'pos', title: 'الكاشير', icon: 'cart', render: posPage, group: 'البيع', permission: 'sale' },
+  { id: 'returns', title: 'المرتجعات', icon: 'refresh', render: returnsPage, group: 'البيع', permission: 'returns' },
+  { id: 'products', title: 'المنتجات والمخزون', icon: 'box', render: productsPage, group: 'المخزون', permission: 'products' },
+  { id: 'purchases', title: 'المشتريات', icon: 'truck', render: purchasesPage, group: 'المخزون', permission: 'purchases' },
+  { id: 'suppliers', title: 'الموردين', icon: 'users', render: suppliersPage, group: 'المخزون', permission: 'purchases' },
+  { id: 'customers', title: 'العملاء والآجل', icon: 'users', render: customersPage, group: 'المالية', permission: 'sale' },
+  { id: 'expenses', title: 'المصروفات والخزينة', icon: 'wallet', render: expensesPage, group: 'المالية', permission: 'purchases' },
+  { id: 'reports', title: 'التقارير', icon: 'chart', render: reportsPage, group: 'المالية', permission: 'reports' },
+  { id: 'staff', title: 'فريق العمل', icon: 'users', render: staffPage, group: 'النظام', ownerOnly: true, permission: 'staff' },
   { id: 'settings', title: 'الإعدادات', icon: 'settings', render: settingsPage, group: 'النظام', ownerOnly: true },
 ];
 
@@ -43,8 +45,9 @@ let currentId = 'dashboard';
 let renderQueued = false;
 
 function visibleRoutes() {
-  const owner = isOwner();
-  return ROUTES.filter((route) => owner || !route.ownerOnly);
+  if (isOwner()) return ROUTES;
+  const allowed = ROUTES.filter((route) => !route.ownerOnly && (!route.permission || hasPermission(route.permission)));
+  return allowed.length ? allowed : ROUTES.filter((route) => route.id === 'pos');
 }
 
 function routeIdFromHash() {

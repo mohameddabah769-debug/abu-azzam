@@ -3,6 +3,7 @@
 
 import { CLOUD_CONFIG, isCloudConfigured } from '../config.js';
 import { getState, replaceState } from './store.js';
+import { emptyState } from './state.js';
 import { queueSize, enqueue, takeBatch, clearBatch, clearOutbox, pendingKeys, getLastSync, setLastSync, diffState } from './outbox.js';
 import { SYNC_ENTITIES } from './outbox.js';
 
@@ -101,10 +102,15 @@ function toSession(payload) {
   };
 }
 
-export async function signIn(email, password, { confirmAdopt } = {}) {
+export async function signIn(email, password, { confirmAdopt, deferLink = false } = {}) {
   if (!isCloudConfigured()) throw new Error('السحابة مش مظبوطة — ضيف رابط المشروع والمفتاح في src/js/config.js');
   const payload = await authRequest('token?grant_type=password', { email, password });
   writeSession(toSession(payload));
+  if (deferLink) {
+    await loadProfile();
+    emit();
+    return status.profile;
+  }
   const result = await linkDevice({ confirmAdopt });
   if (!result.ok && result.reason === 'no-profile') {
     writeSession(null);
@@ -114,9 +120,9 @@ export async function signIn(email, password, { confirmAdopt } = {}) {
   return status.profile;
 }
 
-export async function signUp(email, password, storeName, { confirmAdopt } = {}) {
+export async function signUp(email, password, storeName, { confirmAdopt, activationCode } = {}) {
   if (!isCloudConfigured()) throw new Error('السحابة مش مظبوطة — ضيف رابط المشروع والمفتاح في src/js/config.js');
-  const payload = await authRequest('signup', { email, password, data: { store_name: storeName || '' } });
+  const payload = await authRequest('signup', { email, password, data: { store_name: storeName || '', activation_code: activationCode || '' } });
   if (payload.access_token) {
     writeSession(toSession(payload));
     await linkDevice({ confirmAdopt });
@@ -205,8 +211,15 @@ async function loadProfile() {
   const session = await ensureSession();
   if (!session) return null;
   try {
-    const response = await apiFetch(`profiles?select=store_id,role,name&id=eq.${session.user.id}`);
-    const rows = await response.json();
+    let rows = [];
+    try {
+      const response = await apiFetch(`profiles?select=store_id,role,name,permissions,active,is_staff,stores(code)&id=eq.${session.user.id}`);
+      rows = await response.json();
+    } catch (error) {
+      // قاعدة البيانات لسه على المخطط القديم؟ منكسرش الدخول — نقرا الأساسي بس
+      const response = await apiFetch(`profiles?select=store_id,role,name&id=eq.${session.user.id}`);
+      rows = await response.json();
+    }
     status.profile = rows[0] || null;
     cacheProfile(status.profile, session);
     return status.profile;
@@ -407,6 +420,17 @@ export async function linkDevice({ confirmAdopt } = {}) {
     return { ok: false, reason: 'no-profile' };
   }
 
+  // الجهاز ده كان مربوط بمحل تاني؟ بنفرّغه بالكامل قبل أي رفع أو سحب
+  const boundStore = getState().meta && getState().meta.storeId;
+  const differentStore = Boolean(boundStore && boundStore !== profile.store_id);
+  if (differentStore) {
+    const fresh = emptyState();
+    fresh.meta.storeId = profile.store_id;
+    replaceState(fresh);
+    clearOutbox();
+    setLastSync(null);
+  }
+
   let remoteCount = 0;
   try {
     const response = await apiFetch('records?select=id&limit=1');
@@ -419,22 +443,37 @@ export async function linkDevice({ confirmAdopt } = {}) {
   }
 
   if (!remoteCount) {
+    if (differentStore) {
+      // محل جديد فاضي وجهاز كان لمحل تاني: مانرفعش أي حاجة من الجهاز
+      bindStore(profile.store_id);
+      return syncNow({ force: true });
+    }
     // أول ربط: السحابة فاضية، نرفع بيانات الجهاز مرة واحدة
     enqueue(diffState({ settings: null }, getState()));
     setLastSync(null);
+    bindStore(profile.store_id);
     return syncNow({ force: true });
   }
 
   const localSales = (getState().sales || []).length;
   if (localSales === 0) {
     adoptCloud();
+    bindStore(profile.store_id);
     return syncNow({ force: true });
   }
 
   const adopt = confirmAdopt ? await confirmAdopt(localSales) : false;
   if (!adopt) return { ok: false, reason: 'kept-local' };
   adoptCloud();
+  bindStore(profile.store_id);
   return syncNow({ force: true });
+}
+
+/** بيسجّل إن بيانات الجهاز دي بقت تابعة لمحل معين. */
+function bindStore(storeId) {
+  const state = getState();
+  if (state.meta.storeId === storeId) return;
+  replaceState({ ...state, meta: { ...state.meta, storeId } });
 }
 
 /** يفرّغ بيانات الجهاز عشان يستقبل بيانات المحل من السحابة. */
@@ -446,23 +485,116 @@ function adoptCloud() {
   setLastSync(null);
 }
 
-/* ---------------- المستخدمون ---------------- */
+/* ---------------- الصلاحيات ---------------- */
 
-export async function inviteUser(email, role = 'cashier') {
-  if (!status.profile) throw new Error('سجّل الدخول الأول');
-  await apiFetch('invites', {
+/** المالك معاه كل الصلاحيات، والعضو حسب اللي متحدد له في الداتابيز. */
+export function hasPermission(perm) {
+  const profile = status.profile || cachedProfile();
+  if (!profile) return false;
+  if (profile.role === 'owner') return true;
+  if (profile.active === false) return false;
+  return Array.isArray(profile.permissions) && profile.permissions.includes(perm);
+}
+
+/* ---------------- فريق العمل ---------------- */
+
+async function rpcCall(name, body, { auth = true } = {}) {
+  const headers = { apikey: CLOUD_CONFIG.anonKey, 'Content-Type': 'application/json' };
+  if (auth) {
+    const session = await ensureSession();
+    if (!session) throw new Error('محتاج تسجيل دخول');
+    headers.Authorization = `Bearer ${session.access_token}`;
+  }
+  const response = await fetch(`${CLOUD_CONFIG.url}/rest/v1/rpc/${name}`, {
     method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify([{ store_id: status.profile.store_id, email: email.trim().toLowerCase(), role }]),
+    headers,
+    body: JSON.stringify(body || {}),
   });
+  const text = await response.text();
+  let payload = null;
+  try {
+    payload = text ? JSON.parse(text) : null;
+  } catch {
+    payload = text;
+  }
+  if (!response.ok) {
+    const message = payload && (payload.message || payload.error_description || payload.hint);
+    throw new Error(message || 'خطأ في السيرفر');
+  }
+  return payload;
 }
 
-export async function listInvites() {
-  if (!status.profile) return [];
-  const response = await apiFetch('invites?select=id,email,role,created_at&order=created_at.desc');
-  return response.json();
+function slugifyName(name) {
+  const latin = String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return latin || 'staff';
 }
 
-export async function removeInvite(id) {
-  await apiFetch(`invites?id=eq.${id}`, { method: 'DELETE' });
+function randomCode(length = 6) {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let out = '';
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  for (const byte of bytes) out += alphabet[byte % alphabet.length];
+  return out;
+}
+
+/** الإيميل الداخلي بيتولّد من اسم المحل والاسم، والعضو مش بيشوفه ولا بيحتاجه. */
+function staffEmail(name) {
+  const profile = status.profile || {};
+  const storeCode = (profile.stores && profile.stores.code ? profile.stores.code : 'store').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `staff+${slugifyName(name)}-${randomCode(5)}@${storeCode}.local`;
+}
+
+/** إضافة عضو: كود دعوة من المالك + حساب داخلي، وجلسة المالك بتفضل زي ما هي. */
+export async function createStaffMember({ name, password, permissions }) {
+  if (!status.profile) throw new Error('سجّل الدخول الأول');
+  if (!navigator.onLine) throw new Error('إضافة عضو محتاجة نت');
+  const cleanName = String(name || '').trim();
+  if (cleanName.length < 2) throw new Error('اكتب اسم العضو');
+  if (String(password || '').length < 6) throw new Error('الباسورد لازم ٦ حروف على الأقل');
+
+  const code = await rpcCall('create_staff_invite', { p_name: cleanName, p_permissions: permissions || [] });
+  const email = staffEmail(cleanName);
+  const payload = await authRequest('signup', { email, password, data: { join_code: code } });
+  if (!payload.access_token) throw new Error('اتعمل العضو — جرّب يدخل بالاسم');
+  // بنقفل جلسة العضو الجديد فورًا عشان جلسة المالك تفضل هي الشغالة على الجهاز
+  await fetch(`${CLOUD_CONFIG.url}/auth/v1/logout`, {
+    method: 'POST',
+    headers: { apikey: CLOUD_CONFIG.anonKey, Authorization: `Bearer ${payload.access_token}` },
+  }).catch(() => {});
+  return { name: cleanName, email };
+}
+
+export async function listStaff() {
+  const rows = await rpcCall('list_staff', {});
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function setStaffPermissions(id, permissions) {
+  await rpcCall('set_staff_permissions', { p_id: id, p_permissions: permissions || [] });
+}
+
+export async function setStaffActive(id, active) {
+  await rpcCall('set_staff_active', { p_id: id, p_active: Boolean(active) });
+}
+
+export async function setStaffPassword(id, password) {
+  if (String(password || '').length < 6) throw new Error('الباسورد لازم ٦ حروف على الأقل');
+  await rpcCall('staff_set_password', { p_id: id, p_new_password: password });
+}
+
+/** الدخول بالاسم: كود المحل + الاسم → إيميل العضو الداخلي. */
+export async function resolveStaffEmail(storeCode, name) {
+  const result = await rpcCall(
+    'staff_login_email',
+    { p_code: String(storeCode || '').trim(), p_name: String(name || '').trim() },
+    { auth: false },
+  );
+  if (!result || result.status === 'none') throw new Error('مفيش عضو بالاسم ده في المحل — اسأل المالك يضيفك من شاشة فريق العمل');
+  if (result.status === 'no-store') throw new Error('كود المحل غلط — خده من المالك من شاشة الإعدادات');
+  if (result.status === 'ambiguous') throw new Error('الاسم ده متكرر عند أكتر من عضو — خلي المالك يغيّره لاسم مميز');
+  return result.email;
 }
