@@ -3,7 +3,7 @@
 import { money, fmtDate, fmtTime } from '../core/format.js';
 import { renderBarcode } from './barcode.js';
 
-const METHOD_LABELS = { cash: 'كاش', visa: 'فيزا', wallet: 'محفظة إلكترونية' };
+const METHOD_LABELS = { cash: 'كاش', visa: 'فيزا', wallet: 'محفظة إلكترونية', credit: 'آجل' };
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -54,7 +54,8 @@ export function buildReceipt(sale, state) {
       <div class="receipt__line receipt__line--total"><span>الإجمالي</span><span>${money(sale.total, currency)}</span></div>
       <div class="receipt__line"><span>طريقة الدفع</span><span>${esc(METHOD_LABELS[sale.paymentMethod] || '—')}</span></div>
       <div class="receipt__line"><span>المدفوع</span><span>${money(sale.paid, currency)}</span></div>
-      ${sale.change ? `<div class="receipt__line"><span>الباقي</span><span>${money(sale.change, currency)}</span></div>` : ''}
+      ${sale.change > 0 ? `<div class="receipt__line"><span>الباقي</span><span>${money(sale.change, currency)}</span></div>` : ''}
+      ${sale.paymentMethod === 'credit' ? `<div class="receipt__line"><span>الباقي على العميل</span><span>${money(Math.max(0, sale.total - (sale.paid || 0)), currency)}</span></div>` : ''}
     </div>
     <div class="receipt__barcode"><svg class="receipt-barcode"></svg></div>
     <div class="receipt__foot">
