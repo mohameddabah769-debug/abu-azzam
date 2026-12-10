@@ -393,6 +393,14 @@ kbd {
   .form-grid .span-2 { grid-column: span 1; }
   .topbar { padding: 10px 12px; }
 }
+@media (max-width: 640px) {
+  .topbar { flex-wrap: nowrap; gap: 8px; }
+  .topbar__title { font-size: 15px; white-space: nowrap; }
+  .topbar__meta { display: none; }
+  .topbar__actions { gap: 6px; }
+  .brand__name { font-size: 13px; white-space: nowrap; }
+  .view { padding: 12px 10px 40px; }
+}
 
 /* ---------- مؤشر المزامنة ---------- */
 .dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; background: var(--muted); }
