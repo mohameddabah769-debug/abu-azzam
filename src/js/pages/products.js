@@ -129,7 +129,7 @@ export function productsPage(container, ctx) {
           },
         ],
         rows,
-        empty: 'مفيش أصناف مطابقة للفلتر ده',
+        empty: state.products.length ? 'مفيش أصناف مطابقة للفلتر ده' : 'لسه مفيش أصناف — اضغط «صنف جديد» عشان تضيف أول صنف',
       }),
     }),
   );
