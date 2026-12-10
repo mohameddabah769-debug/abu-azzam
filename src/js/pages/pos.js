@@ -172,7 +172,11 @@ export function posPage(container, ctx) {
     const filtered = products.filter((product) => matches(product, query)).slice(0, 24);
     resultsHost.innerHTML = '';
     if (!filtered.length) {
-      resultsHost.append(emptyState('مفيش صنف بالاسم أو الباركود ده', 'search'));
+      resultsHost.append(
+        state.products.length
+          ? emptyState('مفيش صنف بالاسم أو الباركود ده', 'search')
+          : emptyState('لسه مفيش أصناف في المخزن — ضيف أصنافك من شاشة الأصناف', 'box'),
+      );
       return;
     }
     for (const product of filtered) {
