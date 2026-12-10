@@ -2,7 +2,7 @@
 
 import { getState } from '../core/store.js';
 import { createPurchase } from '../core/actions.js';
-import { supplierName, qtyMap } from '../core/calc.js';
+import { supplierName, qtyMap, supplierTotals } from '../core/calc.js';
 import { money, fmtDate, toNumber, dateKey } from '../core/format.js';
 import { h, card, table, badge, modal, toast, attempt, field, pageHeader, statCard } from '../ui/components.js';
 import { iconElement } from '../ui/icons.js';
@@ -12,7 +12,8 @@ export function purchasesPage(container) {
   const currency = state.settings.currency;
   const purchases = state.purchases.slice().sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
   const totalPurchases = purchases.reduce((sum, purchase) => sum + purchase.total, 0);
-  const totalDue = purchases.reduce((sum, purchase) => sum + purchase.due, 0);
+  // المستحق = أرصدة الموردين بعد خصم كل الدفعات (مش مدفوعات الفواتير بس)
+  const totalDue = state.suppliers.reduce((sum, supplier) => sum + supplierTotals(state, supplier.id).balance, 0);
 
   container.append(
     pageHeader({
