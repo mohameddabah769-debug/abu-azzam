@@ -149,6 +149,10 @@ function renderTopbar() {
 function renderPage() {
   const allowed = visibleRoutes();
   const route = allowed.find((r) => r.id === currentId) || allowed[0];
+  if (route.id !== currentId) {
+    currentId = route.id;
+    history.replaceState(null, '', `#/${route.id}`);
+  }
   view.innerHTML = '';
   document.title = `${route.title} — ${getState().settings.storeName}`;
   try {
